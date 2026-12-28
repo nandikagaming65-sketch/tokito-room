@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tokito Room v9</title>
+  <style>
+    * { box-sizing: border-box; touch-action: none; user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100dvh; overflow: hidden; background: #0b0e11; color: #dce3e8; font-family: monospace; }
+    #stage { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    #frame { position: relative; width: 100vw; height: 100dvh; max-width: calc(100dvh * 16 / 9); max-height: calc(100vw * 9 / 16); background: #12161b; border: 1px solid #2e3843; overflow: hidden; }
+    canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    #topBar { position: absolute; top: 4px; left: 6px; right: 6px; z-index: 6; display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none; }
+    .hudBox { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 10px; background: rgba(16,21,27,0.72); border: 1px solid #2f3a46; }
+    #hpBar { color: #ef4444; letter-spacing: 0.5px; font-size: 11px; }
+    .topActions { pointer-events: auto; display: flex; gap: 3px; }
+    .tbtn { padding: 4px 6px; background: rgba(24,31,39,0.78); color: #d6dfe6; border: 1px solid #3d4a58; font-family: inherit; font-size: 9px; transform: skewX(-12deg); }
+    .modal { position: absolute; inset: 0; background: rgba(10,13,16,0.92); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 12px; text-align: center; z-index: 15; overflow-y: auto; }
+    .modal.show { display: flex; }
+    .btn { background: #1e262f; color: #eef2f6; border: 1px solid #5a6978; padding: 7px 14px; font-family: inherit; font-size: 11px; transform: skewX(-10deg); min-width: 112px; }
+    .btn.red { background: #5a1c20; border-color: #e05252; }
+    .btn.gold { background: #543e14; border-color: #f59e0b; }
+    .grid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 360px; }
+    .listBox { width: 100%; max-width: 340px; text-align: left; font-size: 11px; background: #161c23; border: 1px solid #2f3a46; padding: 8px; }
+    .itemRow { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #252f3a; gap: 6px; }
+
+    /* Kontrol lebih kecil & semi-transparan biar arena 16:9 makin luas */
+    #joyBase { position: absolute; left: 12px; bottom: 10px; z-index: 7; width: 96px; height: 96px; border-radius: 50%; background: rgba(20,26,33,0.42); border: 1.5px solid rgba(120,140,160,0.55); display: flex; align-items: center; justify-content: center; }
+    #joyKnob { position: absolute; width: 38px; height: 38px; border-radius: 50%; background: rgba(66,84,102,0.75); border: 1.5px solid #b8c9d9; pointer-events: none; }
+    .mobaCluster { position: absolute; right: 10px; bottom: 8px; z-index: 7; width: 184px; height: 116px; }
+    .sk { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(24,33,44,0.68); border: 1.5px solid #60a5fa; color: #f1f5f9; font-family: inherit; font-size: 8px; font-weight: bold; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 1px; }
+    .sk.ult { border-color: #f59e0b; background: rgba(48,34,16,0.72); }
+    .sk .cdTxt { position: absolute; inset: 0; background: rgba(9,12,16,0.8); display: none; align-items: center; justify-content: center; font-size: 11px; color: #fde047; }
+    .sk.onCd .cdTxt { display: flex; }
+    #s1 { left: 2px; bottom: 14px; } #s2 { left: 38px; top: 10px; } #s3 { right: 56px; top: 0; width: 38px; height: 38px; }
+    #dashBtn { position: absolute; right: 72px; bottom: 4px; width: 38px; height: 38px; border-radius: 50%; background: rgba(25,49,66,0.72); border: 1.5px solid #38bdf8; color: #e0f2fe; font-family: inherit; font-size: 8.5px; font-weight: bold; }
+    #atkBtn { position: absolute; right: 2px; bottom: 6px; width: 66px; height: 66px; border-radius: 50%; background: rgba(91,27,32,0.78); border: 2px solid #ef4444; color: #fff; font-family: inherit; font-size: 10px; font-weight: bold; }
+    #rotateHint { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(11,14,17,0.95); color: #e2e8f0; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; font-size: 13px; }
+    @media (orientation: portrait) and (max-width: 900px) { #rotateHint { display: flex; } }
+  </style>
+</head>
+<body>
+  <div id="rotateHint">
+    <div style="font-size:24px;">↻</div>
+    <div><b>Miringkan HP ke Landscape (16:9)</b></div>
+    <button class="btn" id="dismissRotateBtn">TETAP MAIN</button>
+  </div>
+  <div id="stage">
+    <div id="frame">
+      <div id="topBar">
+        <div class="hudBox"><span id="hpBar">❤❤❤❤❤</span><span id="floorText">LT 1</span><span id="killText">☠ 0</span></div>
+        <div class="topActions">
+          <button class="tbtn" id="statBtn">STATS</button>
+          <button class="tbtn" id="bagBtn">BAG (0)</button>
+          <button class="tbtn" id="bgmBtn">BGM: ON</button>
+          <button class="tbtn" id="fsBtn">FULL</button>
+          <button class="tbtn" id="menuBtn">MENU</button>
+        </div>
+      </div>
+      <canvas id="c" width="320" height="180"></canvas>
+      <div id="mainMenu" class="modal show">
+        <div style="font-size:22px;font-weight:bold;letter-spacing:2px;">RONIN ROOM</div>
+        <div style="font-size:11px;color:#9aa7b2;">v7 • Boss, Pemanah & Audio Ambient</div>
+        <button class="btn red" id="playBtn">PLAY</button>
+      </div>
+      <div id="diffMenu" class="modal">
+        <div style="font-size:14px;font-weight:bold;">PILIH KESULITAN</div>
+        <div class="grid">
+          <button class="btn" data-d="mudah">MUDAH</button><button class="btn" data-d="normal">NORMAL</button>
+          <button class="btn" data-d="susah">SUSAH</button><button class="btn red" data-d="hardcore">HARDCORE</button>
+          <button class="btn gold" data-d="wni">WNI (EXTREME)</button>
+        </div>
+        <button class="btn" id="backMainBtn">KEMBALI</button>
+      </div>
+      <div id="statModal" class="modal"><div style="font-size:14px;font-weight:bold;">STATISTIK</div><div class="listBox" id="statBox"></div><button class="btn" onclick="closePanels()">TUTUP</button></div>
+      <div id="bagModal" class="modal"><div style="font-size:14px;font-weight:bold;">BACKPACK</div><div class="listBox" id="bagBox"></div><button class="btn" onclick="closePanels()">TUTUP</button></div>
+      <div id="overlay" class="modal"><div id="oTitle" style="font-size:16px;font-weight:bold;"></div><div id="oSub" style="font-size:12px;color:#a5b2bd;"></div><div id="buffRow" class="grid"></div><button class="btn red" id="restartBtn">MAIN LAGI</button></div>
+      <div id="joyBase"><div id="joyKnob"></div></div>
+      <div class="mobaCluster">
+        <button class="sk" id="s1"><span id="s1Lbl">S1</span><span class="cdTxt" id="s1Cd"></span></button>
+        <button class="sk" id="s2"><span id="s2Lbl">S2</span><span class="cdTxt" id="s2Cd"></span></button>
+        <button class="sk ult" id="s3"><span id="s3Lbl">ULT</span><span class="cdTxt" id="s3Cd"></span></button>
+        <button id="dashBtn">DASH</button><button id="atkBtn">ATTACK</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const c = document.getElementById("c"), ctx = c.getContext("2d");
+    c.width = 384; c.height = 216;
+    ctx.imageSmoothingEnabled = false;
+    const hpBar = document.getElementById("hpBar"), floorText = document.getElementById("floorText"), killText = document.getElementById("killText");
+    const bagBtn = document.getElementById("bagBtn"), bgmBtn = document.getElementById("bgmBtn");
+    const mainMenu = document.getElementById("mainMenu"), diffMenu = document.getElementById("diffMenu");
+    const statModal = document.getElementById("statModal"), bagModal = document.getElementById("bagModal"), overlay = document.getElementById("overlay");
+    const oTitle = document.getElementById("oTitle"), oSub = document.getElementById("oSub"), buffRow = document.getElementById("buffRow"), restartBtn = document.getElementById("restartBtn");
+
+    const DIFFS = {
+      mudah:    { name: "MUDAH",    hp: 9, eHp: 0.65, eSpd: 0.58, eCnt: 1, dmg: 1, inv: 68, cdMul: 0.75, arrowSpd: 1.65 },
+      normal:   { name: "NORMAL",   hp: 5, eHp: 1.0,  eSpd: 1.0,  eCnt: 3, dmg: 1, inv: 44, cdMul: 1.0,  arrowSpd: 2.3 },
+      susah:    { name: "SUSAH",    hp: 4, eHp: 1.3,  eSpd: 1.2,  eCnt: 4, dmg: 1, inv: 38, cdMul: 1.0,  arrowSpd: 2.6 },
+      hardcore: { name: "HARDCORE", hp: 3, eHp: 1.6,  eSpd: 1.38, eCnt: 5, dmg: 2, inv: 34, cdMul: 1.05, arrowSpd: 2.9 },
+      wni:      { name: "WNI",      hp: 2, eHp: 2.0,  eSpd: 1.55, eCnt: 6, dmg: 2, inv: 28, cdMul: 1.1,  arrowSpd: 3.3 }
+    };
+    const WEAPONS = {
+      katana:   { name: "Katana",   dmg: 1, cd: 13, reach: 24, kb: 7,  color: "#e2e8f0", skills: [{ name: "IAI", cd: 130, kind: "iai" }, { name: "WIND", cd: 170, kind: "wind" }, { name: "ARC360", cd: 310, kind: "arc360" }] },
+      odachi:   { name: "Odachi",   dmg: 2, cd: 24, reach: 32, kb: 13, color: "#f59e0b", skills: [{ name: "SLAM", cd: 155, kind: "slam" }, { name: "GUARD", cd: 220, kind: "guard" }, { name: "QUAKE", cd: 350, kind: "quake" }] },
+      kunai:    { name: "Kunai",    dmg: 1, cd: 16, reach: 20, kb: 5,  color: "#38bdf8", proj: true, skills: [{ name: "FAN", cd: 120, kind: "fan" }, { name: "BLINK", cd: 160, kind: "blink" }, { name: "STORM", cd: 300, kind: "storm" }] },
+      naginata: { name: "Naginata", dmg: 3, cd: 21, reach: 36, kb: 12, color: "#a78bfa", skills: [{ name: "PIERCE", cd: 145, kind: "pierce" }, { name: "SWEEP", cd: 190, kind: "sweep" }, { name: "DRAGON", cd: 340, kind: "dragon" }] },
+      tachi:    { name: "Tachi",    dmg: 2, cd: 12, reach: 28, kb: 9,  color: "#fb7185", skills: [{ name: "TWIN", cd: 125, kind: "twin" }, { name: "FLASH", cd: 155, kind: "flash" }, { name: "JUDGE", cd: 320, kind: "judge" }] }
+    };
+    const ONI_LINES = {
+      grunt:  ["Dagingmu hangat... tumbal pas.", "Desamu tinggal abu."],
+      archer: ["Jangan lari dari altar.", "Panah ini untuk keabadian."],
+      rusher: ["Aku duluan yang merobekmu!", "Ritual takkan gagal!"],
+      boss:   ["Keabadian menuntut darah!", "Kau takkan hentikan ritual ini!"]
+    };
+    const TOKITO_LINES = {
+      start:  ["Desaku hancur. Ritual berhenti.", "Tak ada lagi tumbal."],
+      grunt:  ["Bukan daging—hanya baja.", "Mundur atau terbelah."],
+      archer: ["Panahmu telat, Oni.", "Aku belum selesai."],
+      rusher: ["Terlalu berisik.", "Diam."],
+      boss:   ["Keabadian dari tumbal itu kutukan.", "Di sini kau berakhir."],
+      hurt:   ["Masih bisa berdiri.", "Belum waktunya tumbang."],
+      clear:  ["Satu altar runtuh.", "Lanjut ke lantai berikutnya."]
+    };
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+    const joy = { x: 0, y: 0, active: false, id: null }, keys = {};
+    let diffKey = "mudah", weapon = "katana", floor = 1, kills = 0, shake = 0, hitstop = 0, dmgFlash = 0, animT = 0;
+    let state = "menu", bgmOn = true, bgmTimer = null, bgmStep = 0, audioCtx, noiseBuf, skillCd = [0, 0, 0];
+    let player, enemies, pillars, vfx, bolts, eArrows, drops, ghosts, particles, popups, bag, boss;
+
+    function ensureAudio() {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!noiseBuf) {
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.4, audioCtx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      }
+    }
+    function playNoise(dur, cutoff, gainVal) {
+      if (!audioCtx || !noiseBuf) return;
+      const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.value = cutoff; flt.Q.value = 1.1;
+      const g = audioCtx.createGain(), t = audioCtx.currentTime;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gainVal, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt); flt.connect(g); g.connect(audioCtx.destination); src.start(t); src.stop(t + dur);
+    }
+    function playThud(freq, dur, gainVal) {
+      if (!audioCtx) return;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+      o.type = "sine"; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(38, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gainVal, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+    }
+    function playKoto(freq, dur, gainVal) {
+      if (!audioCtx) return;
+      const o = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+      o.type = "triangle"; o.frequency.value = freq;
+      flt.type = "lowpass"; flt.frequency.setValueAtTime(freq * 3, t); flt.frequency.exponentialRampToValueAtTime(freq * 0.9, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gainVal, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(flt); flt.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+    }
+    function startBgm() {
+      if (bgmTimer) return;
+      const notes = [146.83, 174.61, 220.00, 261.63, 293.66, 220.00, 196.00, 164.81];
+      bgmTimer = setInterval(() => {
+        if (!bgmOn || !audioCtx || state === "dead") return;
+        const n = notes[bgmStep % notes.length];
+        if (bgmStep % 2 === 0) playKoto(n * 2, 0.75, 0.028);
+        if (bgmStep % 8 === 0) playKoto(73.42, 1.8, 0.045);
+        if (state === "play" && bgmStep % 4 === 3) playThud(62, 0.22, 0.03);
+        bgmStep++;
+      }, 520);
+    }
+
+    function sayTokito(lines, dur = 95) { if (!player || player.sayCd > 0) return; player.say = pick(lines); player.sayT = dur; player.sayCd = dur + 45; }
+    function sayOni(e, lines, dur = 85) { if (!e || e.sayCd > 0) return; e.say = pick(lines); e.sayT = dur; e.sayCd = dur + 95; }
+
+    function syncSkillLabels() { ["s1Lbl", "s2Lbl", "s3Lbl"].forEach((id, i) => { document.getElementById(id).textContent = WEAPONS[weapon].skills[i].name; }); }
+    function syncSkillCdUi() { ["s1", "s2", "s3"].forEach((id, i) => { const el = document.getElementById(id), rem = Math.ceil(skillCd[i] / 60); el.classList.toggle("onCd", skillCd[i] > 0); document.getElementById(id + "Cd").textContent = rem > 0 ? rem : ""; }); }
+    function closePanels() { statModal.classList.remove("show"); bagModal.classList.remove("show"); if (state === "pause") state = "play"; }
+    function syncHud() { hpBar.textContent = "❤".repeat(Math.max(0, player.hp)) + "♡".repeat(Math.max(0, player.maxHp - player.hp)); floorText.textContent = `LT ${floor}`; killText.textContent = `☠ ${kills}`; bagBtn.textContent = `BAG (${bag.length})`; syncSkillLabels(); }
+
+    function startGame(dKey) {
+      ensureAudio(); startBgm(); diffKey = dKey; const d = DIFFS[diffKey];
+      floor = 1; kills = 0; shake = 0; hitstop = 0; dmgFlash = 0; weapon = "katana"; skillCd = [0, 0, 0];
+      bag = [{ type: "weapon", id: "odachi", name: "Odachi" }, { type: "weapon", id: "kunai", name: "Kunai" }, { type: "weapon", id: "naginata", name: "Naginata" }, { type: "weapon", id: "tachi", name: "Tachi" }, { type: "heal", name: "Onigiri (+2 HP)" }];
+      player = { x: 84, y: 102, w: 9, h: 11, hp: d.hp, maxHp: d.hp, bonusDmg: 0, speed: 1.9, facing: 1, atkCd: 0, dashT: 0, dashCd: 0, inv: 0, vx: 0, vy: 0, hurtT: 0, sx: 1, sy: 1, say: "", sayT: 0, sayCd: 0 };
+      mainMenu.classList.remove("show"); diffMenu.classList.remove("show"); overlay.classList.remove("show");
+      closePanels(); state = "play"; spawnRoom(); syncHud();
+    }
+
+    function spawnRoom() {
+      const d = DIFFS[diffKey], isBoss = floor % 5 === 0;
+      pillars = isBoss ? [] : Array.from({ length: Math.min(4, 1 + Math.floor(floor / 2)) }, (_, i) => ({ x: 96 + ((i * 74 + floor * 29) % 200), y: 52 + ((i * 46 + floor * 19) % 112), w: 16, h: 16 }));
+      enemies = []; boss = null;
+      if (isBoss) {
+        boss = { role: "boss", x: 280, y: 94, w: 18, h: 20, hp: Math.round(24 * d.eHp * (floor / 5)), maxHp: Math.round(24 * d.eHp * (floor / 5)), spd: 0.45 * d.eSpd, flash: 0, hurtT: 0, cd: 95, name: "ONI SHOGUN", say: pick(ONI_LINES.boss), sayT: 140, sayCd: 220 };
+        popups.push({ x: 160, y: 40, text: "BOSS MUNCUL!", life: 65 });
+        player.say = pick(TOKITO_LINES.boss); player.sayT = 130; player.sayCd = 190;
+        playThud(55, 0.5, 0.09);
+      } else {
+        const cnt = d.eCnt + (diffKey === "mudah" ? floor : floor * 2);
+        for (let i = 0; i < cnt; i++) {
+          let ex, ey; do { ex = 30 + Math.random() * 320; ey = 30 + Math.random() * 156; } while (Math.hypot(ex - 84, ey - 102) < 92);
+          const role = i % 4 === 2 ? "archer" : i % 4 === 3 ? "rusher" : "grunt";
+          enemies.push({ role, x: ex, y: ey, w: 9, h: 10, hp: Math.max(1, Math.round((1 + floor * 0.35) * d.eHp * (role === "rusher" ? 0.75 : 1))), spd: (0.42 + Math.min(0.55, floor * 0.04)) * d.eSpd * (role === "archer" ? 0.6 : 1), flash: 0, hurtT: 0, cd: 65 + Math.random() * 45, aim: 0, chargeT: 0, cvx: 0, cvy: 0, say: i === 0 ? pick(ONI_LINES[role]) : "", sayT: i === 0 ? 115 : 0, sayCd: 190 });
+        }
+        if (floor === 1) { player.say = pick(TOKITO_LINES.start); player.sayT = 130; player.sayCd = 190; }
+      }
+      vfx = []; bolts = []; eArrows = []; drops = []; ghosts = []; particles = []; popups = []; player.x = 84; player.y = 102;
+    }
+
+    const hitRect = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    function getMoveVec() { let mx = joy.x + (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0); let my = joy.y + (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0); const len = Math.hypot(mx, my); return len > 1 ? { mx: mx / len, my: my / len } : { mx, my }; }
+    function move(ent, dx, dy) {
+      ent.x = Math.max(10, Math.min(c.width - 10 - ent.w, ent.x + dx));
+      for (const p of pillars) if (hitRect(ent, p)) ent.x = dx > 0 ? p.x - ent.w : p.x + p.w;
+      ent.y = Math.max(22, Math.min(c.height - 10 - ent.h, ent.y + dy));
+      for (const p of pillars) if (hitRect(ent, p)) ent.y = dy > 0 ? p.y - ent.h : p.y + p.h;
+    }
+    function maybeDrop(x, y, forceRare = false) {
+      const r = Math.random();
+      if (forceRare || r < 0.12) drops.push({ x, y, type: "weapon", id: r < 0.5 ? "naginata" : "tachi", name: r < 0.5 ? "Naginata" : "Tachi", col: "#a78bfa" });
+      else if (r < 0.36) drops.push({ x, y, type: "heal", name: "Onigiri (+2 HP)", col: "#4ade80" });
+      else if (r < 0.48) drops.push({ x, y, type: "dmg", name: "Batu Asah (+1 DMG)", col: "#facc15" });
+    }
+    function spawnSparks(x, y, col, n = 8, spd = 3.4) { for (let k = 0; k < n; k++) { const a = Math.random() * Math.PI * 2, s = 0.8 + Math.random() * spd; particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 12 + Math.random() * 8, col }); } }
+
+    function damageTarget(t, isBoss, idx, dmg, dir, kbMul = 1) {
+      t.hp -= dmg; t.flash = 8; t.hurtT = 8; hitstop = isBoss ? 2 : 1; shake = Math.max(shake, isBoss ? 5 : 3.5);
+      playThud(isBoss ? 88 : 125, 0.12, 0.08); playNoise(0.08, 1600, 0.05);
+      popups.push({ x: t.x + 3, y: t.y, text: `-${dmg}`, life: 22 });
+      spawnSparks(t.x + t.w / 2, t.y + t.h / 2, "#ef4444", 6, 3);
+      vfx.push({ kind: "slashMark", x: t.x + t.w / 2, y: t.y + t.h / 2, dir, life: 7, maxLife: 7 });
+      if (!isBoss) { t.x += dir * (WEAPONS[weapon].kb * 0.65 * kbMul); if (t.hp > 0) sayOni(t, ONI_LINES[t.role] || ONI_LINES.grunt, 70); }
+      if (Math.random() < 0.25) sayTokito(TOKITO_LINES[t.role] || TOKITO_LINES.grunt, 75);
+      if (t.hp <= 0) {
+        if (isBoss) { maybeDrop(t.x + 6, t.y + 8, true); maybeDrop(t.x + 14, t.y + 8, false); boss = null; kills += 5; }
+        else { maybeDrop(t.x, t.y, false); enemies.splice(idx, 1); kills++; }
+        syncHud();
+      }
+    }
+    function hitBoxAll(box, dmg, kbMul = 1) {
+      for (let i = enemies.length - 1; i >= 0; i--) if (hitRect(box, enemies[i])) damageTarget(enemies[i], false, i, dmg, player.facing, kbMul);
+      if (boss && hitRect(box, boss)) damageTarget(boss, true, -1, dmg, player.facing, 0.2);
+    }
+
+    function attack() {
+      if (state !== "play" || player.atkCd > 0) return;
+      ensureAudio(); const w = WEAPONS[weapon], dmg = w.dmg + player.bonusDmg; player.atkCd = Math.round(w.cd * DIFFS[diffKey].cdMul);
+      player.sx = 1.25; player.sy = 0.8;
+      const cx = player.x + player.w / 2 + player.facing * 7, cy = player.y + player.h / 2;
+      vfx.push({ kind: "arc", x: cx, y: cy, r: w.reach, dir: player.facing, life: 9, maxLife: 9, col: w.color, thick: weapon === "odachi" ? 5 : 3.5 });
+      playNoise(0.11, weapon === "odachi" ? 950 : 2400, 0.06);
+      if (w.proj) bolts.push({ x: player.x + 5, y: player.y + 5, vx: player.facing * 5.6, life: 44, dmg, r: 3, rot: 0 });
+      hitBoxAll({ x: player.facing > 0 ? player.x + player.w : player.x - w.reach, y: player.y - 5, w: w.reach, h: 22 }, dmg, 1);
+    }
+
+    function castSkill(slot) {
+      if (state !== "play" || skillCd[slot] > 0) return;
+      ensureAudio(); const w = WEAPONS[weapon], sk = w.skills[slot], baseDmg = w.dmg + player.bonusDmg;
+      skillCd[slot] = Math.round(sk.cd * DIFFS[diffKey].cdMul); shake = Math.max(shake, 4.5);
+      popups.push({ x: player.x - 4, y: player.y - 10, text: sk.name, life: 24 });
+      const px = player.x + player.w / 2, py = player.y + player.h / 2;
+      playNoise(0.16, 2100, 0.065);
+      switch (sk.kind) {
+        case "iai": vfx.push({ kind: "beam", x1: px - player.facing * 42, y1: py, x2: px + player.facing * 115, y2: py, life: 11, maxLife: 11, col: "#f8fafc" }); hitBoxAll({ x: player.x - 56, y: player.y - 8, w: 128, h: 28 }, baseDmg + 2, 1.4); break;
+        case "wind": vfx.push({ kind: "ring", x: px, y: py, r: 8, maxR: 38, life: 12, maxLife: 12, col: "#bae6fd" }); player.vx = player.facing * 7.6; player.vy = 0; player.dashT = 11; player.inv = 28; break;
+        case "arc360": vfx.push({ kind: "ring", x: px, y: py, r: 10, maxR: 58, life: 15, maxLife: 15, col: "#ef4444" }); vfx.push({ kind: "arc", x: px, y: py, r: 44, dir: player.facing, full: true, life: 12, maxLife: 12, col: "#fca5a5", thick: 6 }); hitBoxAll({ x: player.x - 42, y: player.y - 36, w: 96, h: 82 }, baseDmg + 3, 2); break;
+        case "slam": vfx.push({ kind: "ring", x: px + player.facing * 14, y: py, r: 6, maxR: 36, life: 13, maxLife: 13, col: "#f59e0b" }); playThud(72, 0.25, 0.09); hitBoxAll({ x: player.x - 28, y: player.y - 14, w: 68, h: 40 }, baseDmg + 2, 1.8); break;
+        case "guard": vfx.push({ kind: "shield", x: px, y: py, r: 16, life: 52, maxLife: 52, col: "#38bdf8" }); player.inv = 75; player.hp = Math.min(player.maxHp, player.hp + 1); syncHud(); break;
+        case "quake": vfx.push({ kind: "ring", x: px, y: py, r: 10, maxR: 82, life: 18, maxLife: 18, col: "#fbbf24" }); playThud(58, 0.35, 0.1); shake = 9; hitBoxAll({ x: player.x - 60, y: player.y - 46, w: 132, h: 102 }, baseDmg + 4, 2.4); break;
+        case "fan": [-0.35, 0, 0.35].forEach((ang) => bolts.push({ x: px, y: py, vx: Math.cos(ang) * player.facing * 5.4, vy: Math.sin(ang) * 5.4, life: 46, dmg: baseDmg + 1, r: 3, rot: ang })); break;
+        case "blink": vfx.push({ kind: "beam", x1: px, y1: py, x2: px + player.facing * 72, y2: py, life: 10, maxLife: 10, col: "#38bdf8" }); move(player, player.facing * 72, 0); player.inv = 26; hitBoxAll({ x: player.x - 18, y: player.y - 10, w: 48, h: 32 }, baseDmg + 1, 1); break;
+        case "storm": for (let k = -3; k <= 3; k++) bolts.push({ x: px, y: py + k * 3, vx: player.facing * 6.2, vy: k * 0.25, life: 52, dmg: baseDmg + 1, r: 3, rot: k * 0.2 }); break;
+        case "pierce": vfx.push({ kind: "beam", x1: px, y1: py, x2: px + player.facing * 86, y2: py, life: 11, maxLife: 11, col: "#c4b5fd" }); hitBoxAll({ x: player.facing > 0 ? player.x + 8 : player.x - 84, y: player.y - 5, w: 84, h: 24 }, baseDmg + 2, 1.5); break;
+        case "sweep": vfx.push({ kind: "arc", x: px + player.facing * 6, y: py, r: 44, dir: player.facing, life: 12, maxLife: 12, col: "#a78bfa", thick: 8 }); hitBoxAll({ x: player.x - 32, y: player.y - 16, w: 76, h: 44 }, baseDmg + 1, 2.6); break;
+        case "dragon": vfx.push({ kind: "ring", x: px, y: py, r: 10, maxR: 70, life: 16, maxLife: 16, col: "#8b5cf6" }); hitBoxAll({ x: player.x - 46, y: player.y - 36, w: 104, h: 86 }, baseDmg + 4, 2.2); break;
+        case "twin": vfx.push({ kind: "arc", x: px + player.facing * 10, y: py, r: 36, dir: player.facing, life: 11, maxLife: 11, col: "#fb7185", thick: 4.5 }); hitBoxAll({ x: player.x - 26, y: player.y - 10, w: 64, h: 32 }, baseDmg * 2, 1.2); break;
+        case "flash": vfx.push({ kind: "beam", x1: px, y1: py, x2: px + player.facing * 84, y2: py, life: 9, maxLife: 9, col: "#fda4af" }); move(player, player.facing * 84, 0); player.inv = 30; break;
+        case "judge": vfx.push({ kind: "beam", x1: 12, y1: py, x2: c.width - 12, y2: py, life: 14, maxLife: 14, col: "#fb7185" }); hitBoxAll({ x: 12, y: player.y - 10, w: c.width - 24, h: 32 }, baseDmg + 4, 1.8); break;
+      }
+    }
+
+    function dash() {
+      if (state !== "play" || player.dashCd > 0) return;
+      ensureAudio(); let { mx, my } = getMoveVec(); if (Math.hypot(mx, my) < 0.1) { mx = player.facing; my = 0; }
+      const l = Math.hypot(mx, my) || 1; player.vx = (mx / l) * 5.8; player.vy = (my / l) * 5.8;
+      player.dashT = 9; player.dashCd = Math.round(22 * DIFFS[diffKey].cdMul); player.inv = 18; player.sx = 1.35; player.sy = 0.72;
+      playNoise(0.12, 1400, 0.045); shake = Math.max(shake, 2.8);
+    }
+
+    function hurtPlayer(dmg, fromX) {
+      const d = DIFFS[diffKey];
+      player.hp -= dmg; player.inv = d.inv; player.hurtT = 10; player.sx = 0.72; player.sy = 1.32;
+      const dir = player.x >= fromX ? 1 : -1; move(player, dir * 14, 0);
+      shake = 7.5; dmgFlash = 10; playThud(70, 0.28, 0.11); playNoise(0.14, 700, 0.06);
+      popups.push({ x: player.x + 1, y: player.y - 4, text: "KENA!", life: 24 }); syncHud();
+      if (player.hp <= 0) { state = "dead"; oTitle.textContent = "TOKITO GUGUR"; oSub.textContent = `${d.name} • LT ${floor} • Tebas ${kills}`; restartBtn.style.display = "inline-block"; buffRow.innerHTML = ""; overlay.classList.add("show"); }
+      else { player.sayCd = 0; sayTokito(TOKITO_LINES.hurt, 75); }
+    }
+
+    function openStats() { if (state !== "play" && state !== "pause") return; closePanels(); state = "pause"; const w = WEAPONS[weapon]; document.getElementById("statBox").innerHTML = `Tokito • <b>${DIFFS[diffKey].name}</b> | Senjata: <b>${w.name}</b><br>Skill: ${w.skills.map((s) => s.name).join(" / ")}<br>HP: ${player.hp}/${player.maxHp} | DMG: ${w.dmg + player.bonusDmg} | LT ${floor} | ☠ ${kills}`; statModal.classList.add("show"); }
+    function openBag() {
+      if (state !== "play" && state !== "pause") return; closePanels(); state = "pause"; const box = document.getElementById("bagBox");
+      if (!bag.length) box.innerHTML = "Tas kosong.";
+      else { box.innerHTML = ""; bag.forEach((it, idx) => { const row = document.createElement("div"); row.className = "itemRow"; const sp = document.createElement("span"); sp.textContent = it.type === "weapon" && it.id === weapon ? `${it.name} [Dipakai]` : it.name; const b = document.createElement("button"); b.className = "btn"; b.style.cssText = "min-width:60px;padding:4px 8px;font-size:10px;"; b.textContent = it.type === "weapon" ? "PAKAI" : "GUNA"; b.onclick = () => { if (it.type === "weapon") { weapon = it.id; skillCd = [0, 0, 0]; } else if (it.type === "heal") { player.hp = Math.min(player.maxHp, player.hp + 2); bag.splice(idx, 1); } else if (it.type === "dmg") { player.bonusDmg++; bag.splice(idx, 1); } syncHud(); openBag(); }; row.appendChild(sp); row.appendChild(b); box.appendChild(row); }); }
+      bagModal.classList.add("show");
+    }
+    function showBuff() { state = "buff"; player.sayCd = 0; sayTokito(TOKITO_LINES.clear, 95); oTitle.textContent = `LANTAI ${floor} BERSIH`; oSub.textContent = "Pilih berkat:"; restartBtn.style.display = "none"; buffRow.innerHTML = ""; [{ t: "+2 HP & Pulih", f: () => { player.maxHp += 2; player.hp = Math.min(player.maxHp, player.hp + 3); } }, { t: "+1 Damage", f: () => { player.bonusDmg++; } }, { t: "Gerak Gesit", f: () => { player.speed = Math.min(2.6, player.speed + 0.2); } }].sort(() => Math.random() - 0.5).slice(0, 2).forEach((ch) => { const b = document.createElement("button"); b.className = "btn"; b.textContent = ch.t; b.onclick = () => { ch.f(); floor++; state = "play"; overlay.classList.remove("show"); spawnRoom(); syncHud(); }; buffRow.appendChild(b); }); overlay.classList.add("show"); }
+
+    function update() {
+      animT++; if (state !== "play") return;
+      if (hitstop > 0) { hitstop--; return; }
+      if (player.atkCd > 0) player.atkCd--; if (player.dashCd > 0) player.dashCd--; if (player.inv > 0) player.inv--; if (player.hurtT > 0) player.hurtT--; if (dmgFlash > 0) dmgFlash--;
+      if (player.sayT > 0) player.sayT--; if (player.sayCd > 0) player.sayCd--;
+      player.sx += (1 - player.sx) * 0.22; player.sy += (1 - player.sy) * 0.22;
+      if (shake > 0.25) shake *= 0.82;
+      for (let i = 0; i < 3; i++) if (skillCd[i] > 0) skillCd[i]--;
+      syncSkillCdUi();
+
+      if (player.dashT > 0) { player.dashT--; ghosts.push({ x: player.x, y: player.y, life: 8 }); move(player, player.vx, player.vy); }
+      else { const { mx, my } = getMoveVec(); if (Math.abs(mx) > 0.1) player.facing = Math.sign(mx); move(player, mx * player.speed, my * player.speed); }
+
+      for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; if (hitRect(player, { x: d.x - 2, y: d.y - 2, w: 10, h: 10 })) { bag.push(d); popups.push({ x: d.x, y: d.y - 2, text: `+${d.name.split(" ")[0]}`, life: 26 }); playKoto(587, 0.2, 0.04); drops.splice(i, 1); syncHud(); } }
+      for (let bi = bolts.length - 1; bi >= 0; bi--) { const b = bolts[bi]; b.x += b.vx; b.y += (b.vy || 0); b.rot += 0.35; b.life--; let hit = b.life <= 0 || b.x < 10 || b.x > c.width - 10 || b.y < 22 || b.y > c.height - 10; for (let ei = enemies.length - 1; ei >= 0 && !hit; ei--) if (hitRect({ x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 }, enemies[ei])) { damageTarget(enemies[ei], false, ei, b.dmg, Math.sign(b.vx || player.facing), 0.7); hit = true; } if (!hit && boss && hitRect({ x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 }, boss)) { damageTarget(boss, true, -1, b.dmg, Math.sign(b.vx || player.facing), 0.2); hit = true; } if (hit) bolts.splice(bi, 1); }
+
+      const d = DIFFS[diffKey];
+      for (const e of enemies) {
+        if (e.flash > 0) e.flash--; if (e.hurtT > 0) e.hurtT--; if (e.cd > 0) e.cd--;
+        if (e.sayT > 0) e.sayT--; if (e.sayCd > 0) e.sayCd--;
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        if (e.role === "rusher") {
+          if (e.chargeT > 0) { e.chargeT--; move(e, e.cvx, e.cvy); }
+          else { move(e, Math.cos(ang) * e.spd * 0.65, Math.sin(ang) * e.spd * 0.65); if (e.cd <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < 120) { e.chargeT = 16; e.cvx = Math.cos(ang) * (diffKey === "mudah" ? 2.1 : 3.0); e.cvy = Math.sin(ang) * (diffKey === "mudah" ? 2.1 : 3.0); e.cd = 105; sayOni(e, ONI_LINES.rusher, 65); } }
+        } else if (e.role === "archer") {
+          const dist = Math.hypot(player.x - e.x, player.y - e.y);
+          if (dist > 115) move(e, Math.cos(ang) * e.spd, Math.sin(ang) * e.spd);
+          e.aim = ang;
+          if (e.cd <= 0) { eArrows.push({ x: e.x + 4, y: e.y + 4, vx: Math.cos(ang) * d.arrowSpd, vy: Math.sin(ang) * d.arrowSpd, life: 105 }); e.cd = 130; sayOni(e, ONI_LINES.archer, 65); }
+        } else move(e, Math.cos(ang) * e.spd, Math.sin(ang) * e.spd);
+        if (hitRect(player, e) && player.inv === 0) { hurtPlayer(d.dmg, e.x); if (player.hp <= 0) return; }
+      }
+
+      if (boss) {
+        if (boss.flash > 0) boss.flash--; if (boss.hurtT > 0) boss.hurtT--; if (boss.cd > 0) boss.cd--;
+        if (boss.sayT > 0) boss.sayT--; if (boss.sayCd > 0) boss.sayCd--;
+        const ang = Math.atan2(player.y - boss.y, player.x - boss.x);
+        move(boss, Math.cos(ang) * boss.spd, Math.sin(ang) * boss.spd);
+        if (boss.cd <= 0) {
+          for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + animT * 0.05; eArrows.push({ x: boss.x + 9, y: boss.y + 10, vx: Math.cos(a) * Math.min(2.2, d.arrowSpd * 0.85), vy: Math.sin(a) * Math.min(2.2, d.arrowSpd * 0.85), life: 120 }); }
+          vfx.push({ kind: "ring", x: boss.x + 9, y: boss.y + 10, r: 10, maxR: 54, life: 14, maxLife: 14, col: "#ef4444" });
+          boss.cd = 155; sayOni(boss, ONI_LINES.boss, 90);
+        }
+        if (hitRect(player, boss) && player.inv === 0) { hurtPlayer(d.dmg + (diffKey === "mudah" ? 0 : 1), boss.x); if (player.hp <= 0) return; }
+      }
+
+      for (let i = eArrows.length - 1; i >= 0; i--) { const a = eArrows[i]; a.x += a.vx; a.y += a.vy; a.life--; if (player.inv === 0 && hitRect(player, { x: a.x - 1.5, y: a.y - 1.5, w: 3, h: 3 })) { hurtPlayer(d.dmg, a.x); eArrows.splice(i, 1); if (player.hp <= 0) return; } else if (a.life <= 0 || a.x < 10 || a.x > c.width - 10 || a.y < 22 || a.y > c.height - 10) eArrows.splice(i, 1); }
+      for (const fx of vfx) { fx.life--; if (fx.kind === "ring") fx.r += (fx.maxR - fx.r) * 0.25; if (fx.kind === "shield") { fx.x = player.x + player.w / 2; fx.y = player.y + player.h / 2; } }
+      vfx = vfx.filter((fx) => fx.life > 0);
+      ghosts.forEach((g) => g.life--); ghosts = ghosts.filter((g) => g.life > 0);
+      particles.forEach((p) => { p.x += p.vx; p.y += p.vy; p.life--; }); particles = particles.filter((p) => p.life > 0);
+      popups.forEach((p) => { p.y -= 0.45; p.life--; }); popups = popups.filter((p) => p.life > 0);
+      if (!enemies.length && !boss) showBuff();
+    }
+
+    function drawBubble(x, y, text, fg, border) {
+      if (!text) return;
+      ctx.save(); ctx.font = "6px monospace";
+      const w = Math.min(136, ctx.measureText(text).width + 8);
+      const bx = Math.max(12, Math.min(c.width - 12 - w, Math.round(x - w / 2)));
+      const by = Math.max(24, Math.round(y));
+      ctx.fillStyle = "rgba(10,13,18,0.88)"; ctx.fillRect(bx, by, w, 10);
+      ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.strokeRect(bx, by, w, 10);
+      ctx.fillStyle = fg; ctx.fillText(text, bx + 4, by + 7); ctx.restore();
+    }
+    function drawTokito(x, y, f) {
+      const bob = Math.sin(animT * 0.18) > 0 ? 0 : 1, cx = Math.round(x + 4.5), cy = Math.round(y + 10.5 + bob);
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(player.sx * 0.78, player.sy * 0.78);
+      ctx.fillStyle = "#c94a4a"; ctx.fillRect(f > 0 ? -9 : 5, -7, 4, 2);
+      ctx.fillStyle = player.hurtT > 0 ? "#ff6b6b" : "#26323f"; ctx.fillRect(-4, -7, 8, 6);
+      ctx.fillStyle = "#181e24"; ctx.fillRect(-4, -1, 3, 2); ctx.fillRect(1, -1, 3, 2);
+      ctx.fillStyle = "#d9c2a3"; ctx.fillRect(-2, -9, 4, 2);
+      ctx.fillStyle = "#8d7b5e"; ctx.fillRect(-7, -11, 14, 2); ctx.fillRect(-5, -12, 10, 1); ctx.fillRect(-2, -13, 4, 1);
+      ctx.fillStyle = WEAPONS[weapon].color; ctx.fillRect(f > 0 ? 4 : -11, -6, 7, 1); ctx.restore();
+      if (player.sayT > 0) drawBubble(x + 4.5, y - 13, player.say, "#e0f2fe", "#38bdf8");
+    }
+    function drawEnemy(e) {
+      const x = Math.round(e.x), y = Math.round(e.y), sq = e.hurtT > 0 ? 1.25 : 1;
+      ctx.save(); ctx.translate(x + 4.5, y + 9.5); ctx.scale(sq * 0.76, (2 - sq) * 0.76);
+      ctx.fillStyle = e.flash > 0 ? "#fff" : e.role === "archer" ? "#2d5a4c" : e.role === "rusher" ? "#8b4513" : "#782b32";
+      ctx.fillRect(-5, -9, 10, 9);
+      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(-5, -12, 2, 3); ctx.fillRect(3, -12, 2, 3);
+      ctx.fillStyle = "#fde047"; ctx.fillRect(-3, -7, 2, 2); ctx.fillRect(1, -7, 2, 2); ctx.restore();
+      if (e.sayT > 0) drawBubble(e.x + 4.5, y - 12, e.say, "#fecaca", "#ef4444");
+      if (e.role === "archer" && e.cd < 30) { ctx.strokeStyle = "rgba(239,68,68,0.45)"; ctx.beginPath(); ctx.moveTo(e.x + 4.5, e.y + 5); ctx.lineTo(player.x + 4.5, player.y + 5); ctx.stroke(); }
+    }
+    function drawBoss() {
+      if (!boss) return;
+      const x = Math.round(boss.x), y = Math.round(boss.y), sq = boss.hurtT > 0 ? 1.15 : 1;
+      ctx.save(); ctx.translate(x + 9, y + 18); ctx.scale(sq * 0.84, (2 - sq) * 0.84);
+      ctx.fillStyle = boss.flash > 0 ? "#fff" : "#4a121b"; ctx.fillRect(-11, -18, 22, 18);
+      ctx.fillStyle = "#f59e0b"; ctx.fillRect(-11, -23, 4, 6); ctx.fillRect(7, -23, 4, 6);
+      ctx.fillStyle = "#fef08a"; ctx.fillRect(-6, -13, 4, 3); ctx.fillRect(2, -13, 4, 3); ctx.restore();
+      if (boss.sayT > 0) drawBubble(boss.x + 9, y - 14, boss.say, "#fde68a", "#f59e0b");
+      ctx.fillStyle = "#1f2937"; ctx.fillRect(112, 24, 160, 5);
+      ctx.fillStyle = "#dc2626"; ctx.fillRect(112, 24, Math.max(0, 160 * (boss.hp / boss.maxHp)), 5);
+    }
+    function drawVfx() {
+      for (const fx of vfx) {
+        const a = Math.max(0, fx.life / fx.maxLife); ctx.save(); ctx.globalAlpha = a;
+        if (fx.kind === "arc") { ctx.strokeStyle = fx.col; ctx.lineWidth = fx.thick || 4; ctx.lineCap = "round"; ctx.beginPath(); if (fx.full) ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2); else { const base = fx.dir > 0 ? 0 : Math.PI; ctx.arc(fx.x, fx.y, fx.r, base - 0.95, base + 0.95); } ctx.stroke(); }
+        else if (fx.kind === "ring") { ctx.strokeStyle = fx.col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2); ctx.stroke(); }
+        else if (fx.kind === "beam") { ctx.strokeStyle = fx.col; ctx.lineWidth = 2 + a * 4; ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1); ctx.lineTo(fx.x2, fx.y2); ctx.stroke(); }
+        else if (fx.kind === "shield") { ctx.strokeStyle = fx.col; ctx.setLineDash([4, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx.x, fx.y, fx.r, animT * 0.08, animT * 0.08 + Math.PI * 2); ctx.stroke(); }
+        else if (fx.kind === "slashMark") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx.x - 6 * fx.dir, fx.y - 5); ctx.lineTo(fx.x + 6 * fx.dir, fx.y + 5); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
+    function draw() {
+      ctx.save();
+      if (shake > 0.3) ctx.translate((Math.random() - 0.5) * shake * 1.4, (Math.random() - 0.5) * shake * 1.4);
+      ctx.fillStyle = floor % 5 === 0 ? "#1b1417" : "#161b21"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = "#2b3540"; ctx.strokeRect(10, 22, c.width - 20, c.height - 32);
+      if (player) {
+        for (const p of pillars) { ctx.fillStyle = "#323c48"; ctx.fillRect(p.x, p.y, p.w, p.h); ctx.fillStyle = "#1e242b"; ctx.fillRect(p.x + 2, p.y + 2, p.w - 4, p.h - 4); }
+        for (const d of drops) { ctx.fillStyle = d.col; ctx.fillRect(d.x, d.y + Math.sin(animT * 0.15) * 1.5, 6, 6); }
+        for (const g of ghosts) { ctx.fillStyle = `rgba(120,180,220,${g.life / 16})`; ctx.fillRect(g.x + 1, g.y + 1, 7, 9); }
+        for (const e of enemies) drawEnemy(e);
+        drawBoss();
+        if (!(player.inv > 0 && Math.floor(player.inv / 3) % 2 === 0 && player.hurtT === 0)) drawTokito(player.x, player.y, player.facing);
+        drawVfx();
+        for (const b of bolts) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot || 0); ctx.fillStyle = "#e0f2fe"; ctx.fillRect(-5, -1, 10, 2); ctx.restore(); }
+        for (const a of eArrows) { ctx.fillStyle = "#fb7185"; ctx.fillRect(a.x - 2, a.y - 2, 4, 4); }
+        for (const p of particles) { ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, 2, 2); }
+        ctx.font = "8px monospace";
+        for (const p of popups) { ctx.fillStyle = p.text === "KENA!" || p.text === "BOSS MUNCUL!" ? "#ff6b6b" : "#fef08a"; ctx.fillText(p.text, p.x, p.y); }
+        if (dmgFlash > 0) { ctx.fillStyle = `rgba(220,38,38,${dmgFlash / 28})`; ctx.fillRect(0, 0, c.width, c.height); }
+      }
+      ctx.restore();
+    }
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    document.getElementById("dismissRotateBtn").onclick = () => { document.getElementById("rotateHint").style.display = "none"; };
+    document.getElementById("fsBtn").onclick = async () => { try { if (!document.fullscreenElement) { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape").catch(() => {}); } else await document.exitFullscreen(); } catch {} };
+    document.getElementById("playBtn").onclick = () => { ensureAudio(); startBgm(); mainMenu.classList.remove("show"); diffMenu.classList.add("show"); };
+    document.getElementById("backMainBtn").onclick = () => { diffMenu.classList.remove("show"); mainMenu.classList.add("show"); };
+    document.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => startGame(b.dataset.d));
+    document.getElementById("statBtn").onclick = openStats; document.getElementById("bagBtn").onclick = openBag;
+    document.getElementById("menuBtn").onclick = () => { closePanels(); overlay.classList.remove("show"); diffMenu.classList.remove("show"); mainMenu.classList.add("show"); state = "menu"; };
+    bgmBtn.onclick = () => { ensureAudio(); startBgm(); bgmOn = !bgmOn; bgmBtn.textContent = `BGM: ${bgmOn ? "ON" : "OFF"}`; };
+    restartBtn.onclick = () => startGame(diffKey);
+
+    const joyBase = document.getElementById("joyBase"), joyKnob = document.getElementById("joyKnob");
+    function setJoy(cxIn, cyIn) { const r = joyBase.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, maxR = r.width / 2 - 16; let dx = cxIn - cx, dy = cyIn - cy, dist = Math.hypot(dx, dy); if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; } joy.x = dx / maxR; joy.y = dy / maxR; joyKnob.style.transform = `translate(${dx}px,${dy}px)`; }
+    function resetJoy() { joy.active = false; joy.id = null; joy.x = 0; joy.y = 0; joyKnob.style.transform = "translate(0,0)"; }
+    joyBase.onpointerdown = (e) => { e.preventDefault(); joy.active = true; joy.id = e.pointerId; joyBase.setPointerCapture(e.pointerId); setJoy(e.clientX, e.clientY); };
+    joyBase.onpointermove = (e) => { if (joy.active && e.pointerId === joy.id) setJoy(e.clientX, e.clientY); };
+    joyBase.onpointerup = joyBase.onpointercancel = (e) => { if (e.pointerId === joy.id) resetJoy(); };
+
+    document.getElementById("s1").onpointerdown = (e) => { e.preventDefault(); castSkill(0); };
+    document.getElementById("s2").onpointerdown = (e) => { e.preventDefault(); castSkill(1); };
+    document.getElementById("s3").onpointerdown = (e) => { e.preventDefault(); castSkill(2); };
+    document.getElementById("atkBtn").onpointerdown = (e) => { e.preventDefault(); attack(); };
+    document.getElementById("dashBtn").onpointerdown = (e) => { e.preventDefault(); dash(); };
+    onkeydown = (e) => { keys[e.key] = 1; if (e.key === " " || e.key === "j") attack(); if (e.key === "Shift" || e.key === "k") dash(); if (e.key === "1") castSkill(0); if (e.key === "2") castSkill(1); if (e.key === "3") castSkill(2); };
+    onkeyup = (e) => { keys[e.key] = 0; };
+    syncSkillLabels(); loop();
+  </script>
+</body>
+</html>
